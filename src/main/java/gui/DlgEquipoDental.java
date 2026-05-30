@@ -3,7 +3,10 @@ package gui;
 import java.awt.EventQueue;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
+import java.time.LocalDate;
+import java.util.List;
 
+import javax.persistence.EntityManager;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JDialog;
@@ -11,6 +14,12 @@ import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JScrollPane;
 import javax.swing.JTextField;
+
+import model.Dentista;
+import model.EquipoDental;
+import model.Especialidad;
+import util.JPAUtil;
+
 import javax.swing.JTextArea;
 import java.awt.Font;
 
@@ -42,7 +51,7 @@ public class DlgEquipoDental extends JDialog implements ActionListener {
 	private JScrollPane scrollPane;
 	private JTextArea txtSalida;
 
-	// Tipo de operación a procesar: Adicionar, Consultar, Modificar o Eliminar
+	// Tipo de operaciï¿½n a procesar: Adicionar, Consultar, Modificar o Eliminar
 	private int tipoOperacion;
 
 	// Constantes para los tipos de operaciones
@@ -104,11 +113,11 @@ public class DlgEquipoDental extends JDialog implements ActionListener {
 		txtNombre.setBounds(174, 35, 251, 23);
 		getContentPane().add(txtNombre);
 		txtNombre.setColumns(10);
-		
+
 		lblCosto = new JLabel("Costo :");
 		lblCosto.setBounds(10, 62, 149, 23);
 		getContentPane().add(lblCosto);
-		
+
 		txtCosto = new JTextField();
 		txtCosto.setEditable(false);
 		txtCosto.setColumns(10);
@@ -122,7 +131,7 @@ public class DlgEquipoDental extends JDialog implements ActionListener {
 		for (String estado : estados) {
 			cboEstados.addItem(estado);
 		}
-		
+
 		lblFechaAdquisicion = new JLabel("Fecha de adquisici\u00F3n:");
 		lblFechaAdquisicion.setBounds(10, 116, 162, 20);
 		getContentPane().add(lblFechaAdquisicion);
@@ -132,7 +141,7 @@ public class DlgEquipoDental extends JDialog implements ActionListener {
 		txtFechaAdquisicion.setBounds(174, 114, 146, 26);
 		getContentPane().add(txtFechaAdquisicion);
 		txtFechaAdquisicion.setColumns(10);
-		
+
 		cboDentistas = new JComboBox<Object>();
 		cboDentistas.setBounds(174, 143, 251, 26);
 		getContentPane().add(cboDentistas);
@@ -258,30 +267,154 @@ public class DlgEquipoDental extends JDialog implements ActionListener {
 	}
 
 	void cargarDentistas() {
+		EntityManager manager = JPAUtil.getEntityManager();
+		String jpql = "select a from Dentista a";
 
+		try {
+			List<Dentista> lstActividades = manager.createQuery(jpql, Dentista.class).getResultList();
+
+			for (Dentista dentista : lstActividades) {
+				cboDentistas.addItem(dentista);
+			}
+
+		} finally {
+			manager.close();
+		}
 	}
 
 	void listar() {
+		EntityManager manager = JPAUtil.getEntityManager();
+		String jpql = "select e from EquipoDental e";
 
+		try {
+			List<EquipoDental> lstEquipoDentales = manager.createQuery(jpql, EquipoDental.class).getResultList();
+
+			for (EquipoDental equipoDental : lstEquipoDentales) {
+				Dentista dentista = equipoDental.getDentista();
+				Especialidad especialidad = dentista.getEspecialidad();
+
+				imprimir("Nro. Equipo.........: " + equipoDental.getNroEquipo());
+				imprimir("Nombre..............: " + equipoDental.getNombre());
+				imprimir("Costo...............: " + equipoDental.getCosto());
+				imprimir("Fecha de adquisicion: " + equipoDental.getFechaAdquisicion());
+				imprimir("Dentista............: " + dentista.getNombreCompleto());
+				imprimir("Correo..............: " + dentista.getCorreo());
+				imprimir("Especialidad........: " + especialidad.getTitulo());
+				imprimir("Estado..............: " + equipoDental.getEstado());
+				imprimir("-------------------------------------\n");
+			}
+
+		} finally {
+			manager.close();
+		}
 	}
 
 	void adicionar() {
+		String nombre = txtNombre.getText();
+		Double costo = Double.parseDouble(txtCosto.getText());
+		String estado = (String) cboEstados.getSelectedItem();
+		Dentista dentista = (Dentista) cboDentistas.getSelectedItem();
 
+		EntityManager manager = JPAUtil.getEntityManager();
+
+		try {
+			EquipoDental equipoDental = new EquipoDental(null, nombre, costo, null, estado, dentista);
+
+			manager.getTransaction().begin();
+			manager.persist(equipoDental);
+			manager.getTransaction().commit();
+
+			mensajeInfo("Equipo Dental registrado");
+			limpiar();
+
+		} catch (Exception e) {
+			mensajeError("Hubo un error");
+			e.printStackTrace();
+		} finally {
+			manager.close();
+		}
 	}
-	
+
 	void buscar() {
 
+		Integer nroSolicitud = Integer.parseInt(txtNroEquipo.getText());
+		EntityManager manager = JPAUtil.getEntityManager();
+
+		try {
+			EquipoDental equipoDental = manager.find(EquipoDental.class, nroSolicitud);
+
+			if (equipoDental == null) {
+				mensajeAdvertencia("Equipo Dental no encontrado");
+				return;
+			}
+
+			txtNombre.setText(equipoDental.getNombre());
+			txtCosto.setText(String.valueOf(equipoDental.getCosto()));
+			cboEstados.setSelectedItem(equipoDental.getEstado());
+			txtFechaAdquisicion.setText(equipoDental.getFechaAdquisicion() + "");
+
+			habilitarOk();
+		} finally {
+			manager.close();
+		}
 	}
 
 	void modificar() {
 
+		Integer nroEquipo = Integer.parseInt(txtNroEquipo.getText());
+		String nombre = txtNombre.getText();
+		Double costo = Double.parseDouble(txtCosto.getText());
+		String estado = (String) cboEstados.getSelectedItem();
+		LocalDate fechaAdquisicion = LocalDate.parse(txtFechaAdquisicion.getText());
+		Dentista dentista = (Dentista) cboDentistas.getSelectedItem();
+
+		EntityManager manager = JPAUtil.getEntityManager();
+
+		try {
+			EquipoDental equipoDental = new EquipoDental(nroEquipo, nombre, costo, fechaAdquisicion, estado, dentista);
+
+			manager.getTransaction().begin();
+			manager.merge(equipoDental);
+			manager.getTransaction().commit();
+
+			mensajeInfo("Equipo Dental actualizado");
+			limpiar();
+
+		} catch (Exception e) {
+			mensajeError("Hubo un error");
+			e.printStackTrace();
+		} finally {
+			manager.close();
+		}
 	}
 
 	void eliminar() {
+		Integer nroEquipo = Integer.parseInt(txtNroEquipo.getText());
+		EntityManager manager = JPAUtil.getEntityManager();
 
+		try {
+			EquipoDental equipoDental = manager.find(EquipoDental.class, nroEquipo);
+
+			if (equipoDental == null) {
+				mensajeAdvertencia("No encontrada");
+				return;
+			}
+
+			manager.getTransaction().begin();
+			manager.remove(equipoDental);
+			manager.getTransaction().commit();
+
+			mensajeInfo("Eliminada");
+			limpiar();
+		} catch (Exception e) {
+			mensajeError("Hubo un error");
+			e.printStackTrace();
+		} finally {
+			manager.close();
+		}
 	}
 
-	// Métodos tipo void (con parámetros)
+	// Mï¿½todos tipo void (con parï¿½metros)
 	void habilitarEntradas(boolean sino) {
 		txtNombre.setEditable(sino);
 		txtCosto.setEditable(sino);
@@ -321,7 +454,7 @@ public class DlgEquipoDental extends JDialog implements ActionListener {
 	void mensajeInfo(String msj) {
 		mensaje(msj, "INFO", JOptionPane.INFORMATION_MESSAGE);
 	}
-	
+
 	void mensajeAdvertencia(String msj) {
 		mensaje(msj, "ADVERTENCIA", JOptionPane.WARNING_MESSAGE);
 	}
